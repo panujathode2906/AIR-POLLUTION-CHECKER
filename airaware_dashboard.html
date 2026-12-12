@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirAware — Smart Air Quality Monitor & Predictor</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+            }
+          },
+          boxShadow: {
+            'soft': '0 4px 24px -4px rgba(15, 23, 42, 0.06), 0 1px 4px -1px rgba(15, 23, 42, 0.04)',
+            'soft-dark': '0 4px 24px -4px rgba(0, 0, 0, 0.4), 0 1px 4px -1px rgba(0, 0, 0, 0.3)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Smooth radial gauge arc animation */
+    .gauge-arc {
+      transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.5s ease;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.6);
+    }
+    /* Accordion transition for pollutant details */
+    .expand-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.3s ease-out;
+    }
+    .expand-content.open {
+      grid-template-rows: 1fr;
+    }
+    .expand-inner {
+      overflow: hidden;
+    }
+    /* Glassmorphic surface utility */
+    .glass-card {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .live-dot {
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-300 min-h-screen">
+
+  <!-- Decorative subtle ambient background gradients -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+    <div id="ambient-glow" class="absolute -top-32 -right-32 w-96 h-96 rounded-full opacity-20 dark:opacity-15 blur-3xl transition-colors duration-700 bg-amber-400"></div>
+    <div class="absolute top-1/3 -left-32 w-80 h-80 rounded-full opacity-15 dark:opacity-10 blur-3xl bg-sky-400"></div>
+  </div>
+
+  <!-- Main Container -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6">
+
+    <!-- 1. HEADER & CITY SELECTOR -->
+    <header class="glass-card bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-soft dark:shadow-soft-dark px-4 sm:px-6 py-3.5 sticky top-3 z-40">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <!-- Brand Logo + Status Badge -->
+        <div class="flex items-center justify-between md:justify-start gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-sm text-white shrink-0">
+              <!-- Clean Wind / Leaf SVG Icon -->
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3a7 7 0 0 0-7 7c0 2.5 1.3 4.7 3.3 6" />
+                <path d="M9.59 4.59A2 2 0 1 1 11 8H2" />
+                <path d="M12.59 19.41A2 2 0 1 0 14 16H2" />
+                <path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-none">AirAware</h1>
+              <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Monitor &bull; Understand &bull; Predict</p>
+            </div>
+          </div>
+
+          <!-- Transparent Telemetry Badge -->
+          <div class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 live-dot"></span>
+            Live Demo &bull; Simulated Telemetry
+          </div>
+        </div>
+
+        <!-- Controls: City Selector Dropdown/Search + Dark Mode Toggle -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Custom Searchable City Dropdown -->
+          <div class="relative flex-1 md:flex-none md:w-64" id="city-dropdown-wrapper">
+            <button
+              id="city-dropdown-btn"
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-slate-100 transition-colors"
+            >
+              <span class="flex items-center gap-2 truncate">
+                <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
+                  <circle cx="12" cy="11" r="2.2" />
+                </svg>
+                <span id="selected-city-label" class="truncate">Pune / Varale, IN</span>
+              </span>
+              <svg class="w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200" id="dropdown-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+
+            <!-- Dropdown Menu -->
+            <div
+              id="city-dropdown-menu"
+              class="hidden absolute right-0 mt-2 w-full sm:w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-2 z-50"
+            >
+              <div class="relative mb-2">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="11" cy="11" r="8" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  id="city-search-input"
+                  type="text"
+                  placeholder="Search city..."
+                  class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 focus:outline-none text-slate-800 dark:text-slate-100 placeholder-slate-400"
+                />
+              </div>
+              <ul id="city-list" class="max-h-60 overflow-y-auto space-y-1" role="listbox">
+                <!-- Populated dynamically via JS -->
+              </ul>
+            </div>
+          </div>
+
+          <!-- Refresh Simulation Button -->
+          <button
+            id="refresh-btn"
+            type="button"
+            title="Refresh simulated telemetry"
+            class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
+          >
+            <svg id="refresh-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 16h5v5" />
+            </svg>
+          </button>
+
+          <!-- Dark / Light Mode Toggle -->
+          <button
+            id="theme-toggle"
+            type="button"
+            aria-label="Toggle dark mode"
+            class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
+          >
+            <!-- Sun Icon (shown in dark mode) -->
+            <svg class="w-5 h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4" />
+              <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+            <!-- Moon Icon (shown in light mode) -->
+            <svg class="w-5 h-5 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Telemetry Badge + Quick City Chips -->
+      <div class="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+        <div id="quick-city-chips" class="flex items-center gap-1.5 shrink-0">
+          <!-- Populated by JS -->
+        </div>
+        <span class="text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0" id="last-updated-text">Updated just now</span>
+      </div>
+    </header>
+
+    <!-- 2. HERO AQI MONITOR CARD -->
+    <section class="glass-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-soft dark:shadow-soft-dark p-6 sm:p-8 transition-colors">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <!-- Left: Animated Radial AQI Gauge -->
+        <div class="lg:col-span-5 flex flex-col items-center justify-center">
+          <div class="relative w-60 h-60 sm:w-64 sm:h-64 flex items-center justify-center">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220">
+              <!-- Track circle -->
+              <circle
+                cx="110" cy="110" r="92"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="18"
+                stroke-linecap="round"
+                class="text-slate-100 dark:text-slate-800"
+                stroke-dasharray="433.54 578.05"
+                transform="rotate(-45 110 110)"
+              />
+              <!-- Active progress arc -->
+              <circle
+                id="aqi-gauge-arc"
+                cx="110" cy="110" r="92"
+                fill="none"
+                stroke="#f59e0b"
+                stroke-width="18"
+                stroke-linecap="round"
+                class="gauge-arc"
+                stroke-dasharray="433.54 578.05"
+                stroke-dashoffset="280"
+                transform="rotate(-45 110 110)"
+              />
+            </svg>
+            <!-- Center Readout -->
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span class="text-xs font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">US AQI</span>
+              <span id="hero-aqi-value" class="text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-none my-1">88</span>
+              <span id="hero-aqi-badge" class="mt-1 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                Moderate
+              </span>
+            </div>
+          </div>
+
+          <!-- AQI Scale Legend Bar -->
+          <div class="w-full max-w-xs mt-1">
+            <div class="flex h-2 w-full rounded-full overflow-hidden gap-0.5">
+              <div class="flex-1 bg-emerald-500" title="Good (0-50)"></div>
+              <div class="flex-1 bg-amber-400" title="Moderate (51-100)"></div>
+              <div class="flex-1 bg-orange-500" title="USG (101-150)"></div>
+              <div class="flex-1 bg-red-500" title="Unhealthy (151-200)"></div>
+              <div class="flex-1 bg-purple-600" title="Very Unhealthy (201-300)"></div>
+              <div class="flex-1 bg-rose-900" title="Hazardous (301-500)"></div>
+            </div>
+            <div class="flex justify-between text-[10px] font-medium text-slate-400 mt-1">
+              <span>0</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300+</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Status Summary, Dominant Pollutant & Weather Snapshot -->
+        <div class="lg:col-span-7 flex flex-col justify-between space-y-6">
+          <div>
+            <div class="flex flex-wrap items-center gap-2.5 mb-3">
+              <h2 id="hero-city-name" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">Pune / Varale</h2>
+              <span id="hero-country-tag" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Maharashtra, India</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <path stroke-linecap="round" d="M12 8v4l2.5 2.5" />
+                </svg>
+                Dominant Pollutant: <strong id="hero-dominant-pollutant">PM2.5</strong>
+              </span>
+              <span id="hero-trend-badge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                ↓ 6% vs yesterday
+              </span>
+            </div>
+
+            <p id="hero-status-summary" class="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+              Air quality is moderate. Acceptable for most people, though unusually sensitive individuals should consider limiting prolonged outdoor exertion.
+            </p>
+          </div>
+
+          <!-- Weather Snapshot Tiles -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <svg class="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
+                </svg>
+                Temperature
+              </div>
+              <div id="weather-temp" class="text-xl font-bold text-slate-900 dark:text-white">27°C</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <svg class="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                </svg>
+                Humidity
+              </div>
+              <div id="weather-humidity" class="text-xl font-bold text-slate-900 dark:text-white">48%</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <svg class="w-4 h-4 text-teal-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2" />
+                </svg>
+                Wind Speed
+              </div>
+              <div id="weather-wind" class="text-xl font-bold text-slate-900 dark:text-white">12 km/h</div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <path stroke-linecap="round" d="M12 12l3-3" />
+                </svg>
+                Pressure
+              </div>
+              <div id="weather-pressure" class="text-xl font-bold text-slate-900 dark:text-white">1014 hPa</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. POLLUTANT BREAKDOWN GRID -->
+    <section class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Pollutant Breakdown</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Live concentrations compared against WHO 24-hour safe guideline limits. Click any card to inspect sources &amp; health effects.</p>
+        </div>
+      </div>
+
+      <div id="pollutant-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- 4 & 5. PREDICTIVE ANALYTICS + POLLUTION CONTRIBUTORS -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 4. Predictive Analytics (Forecast Section) -->
+      <div class="lg:col-span-8 glass-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-soft dark:shadow-soft-dark p-5 sm:p-6 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Predictive AQI Forecast</h3>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Simulated ML forecast with shaded confidence band</p>
+          </div>
+          <!-- Hourly / Daily Toggle Tabs -->
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+            <button
+              id="tab-hourly"
+              type="button"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
+            >
+              Next 24 Hours
+            </button>
+            <button
+              id="tab-daily"
+              type="button"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            >
+              7-Day Trend
+            </button>
+          </div>
+        </div>
+
+        <!-- Best Time to Go Outdoors Banner -->
+        <div id="best-time-banner" class="mb-4 flex items-center gap-3 px-4 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/20">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+          </div>
+          <div class="text-sm">
+            <span class="font-bold text-emerald-900 dark:text-emerald-300">Best Time to Go Outdoors:</span>
+            <span id="best-time-text" class="text-emerald-800 dark:text-emerald-200 ml-1">3:00 PM – 5:00 PM (Predicted AQI ~72)</span>
+          </div>
+        </div>
+
+        <!-- Chart Container -->
+        <div class="relative flex-1 min-h-[260px] w-full">
+          <canvas id="forecastChart"></canvas>
+        </div>
+
+        <!-- Insight Footer -->
+        <p id="forecast-insight" class="mt-3 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-sky-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path stroke-linecap="round" d="M12 16v-4m0-4h.01" />
+          </svg>
+          Evening breeze expected to disperse surface particulate matter slightly before overnight cooling traps emissions.
+        </p>
+      </div>
+
+      <!-- 5. Pollution Contributors / Factors -->
+      <div class="lg:col-span-4 glass-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-soft dark:shadow-soft-dark p-5 sm:p-6 flex flex-col">
+        <div class="mb-4">
+          <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Pollution Contributors</h3>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Estimated local source attribution</p>
+        </div>
+
+        <div class="relative h-52 w-full flex items-center justify-center mb-4">
+          <canvas id="sourcesChart"></canvas>
+        </div>
+
+        <!-- Dynamic Legend / Breakdown Bars -->
+        <div id="sources-legend" class="space-y-2.5 mt-auto">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. PERSONALIZED HEALTH RISK & ADVISORY HUB -->
+    <section class="glass-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-soft dark:shadow-soft-dark p-5 sm:p-7">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+        <div>
+          <h3 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Personalized Health Risk &amp; Advisory Hub</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Select your profile for tailored guidance based on current air quality.</p>
+        </div>
+
+        <!-- Profile Switcher Tabs -->
+        <div id="profile-tabs" class="flex flex-wrap gap-2">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- 4 Recommendation Cards -->
+      <div id="advisory-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-slate-400 dark:text-slate-500 pb-6 pt-2">
+      <p><strong>AirAware</strong> &bull; Environmental Awareness &amp; Smart Monitoring Concept &bull; Values shown are simulated telemetry for demonstration purposes.</p>
+    </footer>
+  </div>
+
+  <!-- APPLICATION LOGIC -->
+  <script>
+    // =========================================================================
+    // 1. CITY DATASET & POLLUTANT METADATA (Realistic Simulated Telemetry)
+    // =========================================================================
+    const POLLUTANT_META = {
+      pm25: {
+        label: 'PM2.5',
+        fullName: 'Fine Particulate Matter',
+        unit: 'µg/m³',
+        whoLimit: 15,
+        source: 'Vehicle exhaust, biomass burning, power plants, and secondary atmospheric reactions.',
+        health: 'Microscopic particles (<2.5 µm) penetrate deep into lungs and enter the bloodstream, worsening asthma and cardiovascular risk.'
+      },
+      pm10: {
+        label: 'PM10',
+        fullName: 'Coarse Particulate Matter',
+        unit: 'µg/m³',
+        whoLimit: 45,
+        source: 'Road dust, construction sites, soil resuspension, and industrial grinding.',
+        health: 'Irritates eyes, nose, and throat; triggers coughing and airway inflammation in sensitive groups.'
+      },
+      no2: {
+        label: 'NO₂',
+        fullName: 'Nitrogen Dioxide',
+        unit: 'µg/m³',
+        whoLimit: 25,
+        source: 'Traffic emissions, diesel engines, and fossil-fuel combustion.',
+        health: 'Lowers immunity to respiratory infections and increases bronchial reactivity in people with asthma.'
+      },
+      so2: {
+        label: 'SO₂',
+        fullName: 'Sulfur Dioxide',
+        unit: 'µg/m³',
+        whoLimit: 40,
+        source: 'Coal/oil burning, metal smelting, and industrial boilers.',
+        health: 'Causes bronchoconstriction and shortness of breath, particularly during outdoor exercise.'
+      },
+      co: {
+        label: 'CO',
+        fullName: 'Carbon Monoxide',
+        unit: 'ppm',
+        whoLimit: 4.0,
+        source: 'Incomplete combustion in older vehicles, generators, and domestic fires.',
+        health: 'Reduces oxygen delivery to organs and tissues, causing fatigue, dizziness, or headaches.'
+      },
+      o3: {
+        label: 'O₃',
+        fullName: 'Ground-Level Ozone',
+        unit: 'µg/m³',
+        whoLimit: 100,
+        source: 'Formed when sunlight reacts with NOₓ and volatile organic compounds (VOCs).',
+        health: 'Can cause chest pain, coughing, throat irritation, and reduced lung function during peak afternoon heat.'
+      }
+    };
+
+    const CITIES_DATA = [
+      {
+        id: 'pune',
+        name: 'Pune / Varale',
+        region: 'Maharashtra, India',
+        shortLabel: 'Pune / Varale, IN',
+        aqi: 88,
+        trend: '↓ 6% vs yesterday',
+        trendPositive: true,
+        dominant: 'PM2.5',
+        weather: { temp: 27, humidity: 48, wind: 12, pressure: 1014 },
+        pollutants: { pm25: 29, pm10: 68, no2: 28, so2: 11, co: 0.7, o3: 74 },
+        sources: {
+          'Vehicular Emissions': 34,
+          'Construction & Road Dust': 28,
+          'Industrial Activity': 16,
+          'Biomass Burning': 12,
+          'Atmospheric Stagnation': 10
+        },
+        hourly: [92, 95, 98, 94, 88, 82, 76, 72, 74, 80, 89, 96],
+        daily: [88, 94, 81, 74, 79, 86, 91],
+        bestWindow: '3:00 PM – 5:00 PM (Predicted AQI ~72)',
+        insight: 'Moderate afternoon winds from the west help disperse particulate matter before evening cooling traps traffic emissions.'
+      },
+      {
+        id: 'delhi',
+        name: 'Delhi',
+        region: 'NCR, India',
+        shortLabel: 'Delhi, IN',
+        aqi: 268,
+        trend: '↑ 14% vs yesterday',
+        trendPositive: false,
+        dominant: 'PM2.5',
+        weather: { temp: 19, humidity: 62, wind: 6, pressure: 1018 },
+        pollutants: { pm25: 164, pm10: 298, no2: 74, so2: 24, co: 2.3, o3: 58 },
+        sources: {
+          'Vehicular Emissions': 30,
+          'Construction & Road Dust': 19,
+          'Industrial Activity': 17,
+          'Biomass Burning': 20,
+          'Atmospheric Stagnation': 14
+        },
+        hourly: [285, 295, 290, 276, 268, 252, 238, 224, 235, 258, 279, 292],
+        daily: [268, 282, 255, 240, 260, 274, 248],
+        bestWindow: '2:00 PM – 4:00 PM (Predicted AQI ~224)',
+        insight: 'Low wind speed and temperature inversion are trapping fine particulates near ground level. Avoid strenuous outdoor activity.'
+      },
+      {
+        id: 'mumbai',
+        name: 'Mumbai',
+        region: 'Maharashtra, India',
+        shortLabel: 'Mumbai, IN',
+        aqi: 118,
+        trend: '↑ 3% vs yesterday',
+        trendPositive: false,
+        dominant: 'PM10',
+        weather: { temp: 30, humidity: 71, wind: 16, pressure: 1011 },
+        pollutants: { pm25: 42, pm10: 112, no2: 39, so2: 18, co: 1.1, o3: 68 },
+        sources: {
+          'Vehicular Emissions': 32,
+          'Construction & Road Dust': 31,
+          'Industrial Activity': 19,
+          'Biomass Burning': 6,
+          'Atmospheric Stagnation': 12
+        },
+        hourly: [124, 128, 125, 120, 118, 110, 102, 95, 98, 108, 116, 122],
+        daily: [118, 112, 105, 98, 108, 121, 115],
+        bestWindow: '4:00 PM – 6:00 PM (Predicted AQI ~95)',
+        insight: 'Sea breezes help ventilate coastal neighborhoods during late afternoon, slightly lowering dust and NO₂ levels.'
+      },
+      {
+        id: 'bengaluru',
+        name: 'Bengaluru',
+        region: 'Karnataka, India',
+        shortLabel: 'Bengaluru, IN',
+        aqi: 64,
+        trend: '↓ 9% vs yesterday',
+        trendPositive: true,
+        dominant: 'PM2.5',
+        weather: { temp: 24, humidity: 58, wind: 14, pressure: 1015 },
+        pollutants: { pm25: 19, pm10: 48, no2: 24, so2: 8, co: 0.6, o3: 62 },
+        sources: {
+          'Vehicular Emissions': 42,
+          'Construction & Road Dust': 26,
+          'Industrial Activity': 14,
+          'Biomass Burning': 9,
+          'Atmospheric Stagnation': 9
+        },
+        hourly: [68, 72, 70, 66, 64, 59, 55, 52, 54, 60, 65, 69],
+        daily: [64, 60, 56, 62, 68, 59, 54],
+        bestWindow: '1:00 PM – 5:00 PM (Predicted AQI ~52)',
+        insight: 'Steady easterly breeze keeps air circulating well. Vehicular traffic corridors remain the main localized source.'
+      },
+      {
+        id: 'london',
+        name: 'London',
+        region: 'United Kingdom',
+        shortLabel: 'London, UK',
+        aqi: 38,
+        trend: '↓ 12% vs yesterday',
+        trendPositive: true,
+        dominant: 'NO₂',
+        weather: { temp: 9, humidity: 78, wind: 19, pressure: 1020 },
+        pollutants: { pm25: 9, pm10: 18, no2: 22, so2: 4, co: 0.3, o3: 46 },
+        sources: {
+          'Vehicular Emissions': 38,
+          'Construction & Road Dust': 16,
+          'Industrial Activity': 21,
+          'Biomass Burning': 11,
+          'Atmospheric Stagnation': 14
+        },
+        hourly: [42, 44, 41, 39, 38, 35, 33, 30, 32, 36, 39, 41],
+        daily: [38, 34, 41, 46, 39, 32, 29],
+        bestWindow: 'Anytime today (Predicted AQI ~30–44)',
+        insight: 'Clean Atlantic air inflow keeps pollutant concentrations well within safe limits across Greater London.'
+      },
+      {
+        id: 'newyork',
+        name: 'New York',
+        region: 'United States',
+        shortLabel: 'New York, US',
+        aqi: 52,
+        trend: '↓ 4% vs yesterday',
+        trendPositive: true,
+        dominant: 'PM2.5',
+        weather: { temp: 6, humidity: 54, wind: 15, pressure: 1022 },
+        pollutants: { pm25: 13, pm10: 24, no2: 26, so2: 5, co: 0.4, o3: 55 },
+        sources: {
+          'Vehicular Emissions': 36,
+          'Construction & Road Dust': 18,
+          'Industrial Activity': 24,
+          'Biomass Burning': 8,
+          'Atmospheric Stagnation': 14
+        },
+        hourly: [55, 58, 56, 54, 52, 48, 45, 43, 46, 51, 55, 57],
+        daily: [52, 48, 44, 50, 57, 49, 45],
+        bestWindow: '12:00 PM – 4:00 PM (Predicted AQI ~43)',
+        insight: 'Good mixing height keeps air generally clean, with slight NO₂ uptick during morning and evening rush hours.'
+      }
+    ];
+
+    const PROFILES = [
+      { id: 'general', label: 'General Public' },
+      { id: 'sensitive', label: 'Sensitive / Asthma' },
+      { id: 'children', label: 'Children' },
+      { id: 'elderly', label: 'Elderly' },
+      { id: 'athletes', label: 'Outdoor Athletes' }
+    ];
+
+    // =========================================================================
+    // 2. STATE & HELPERS
+    // =========================================================================
+    let currentCity = CITIES_DATA[0];
+    let currentForecastMode = 'hourly'; // 'hourly' | 'daily'
+    let currentProfile = 'general';
+    let forecastChartInstance = null;
+    let sourcesChartInstance = null;
+
+    function getAQICategory(aqi) {
+      if (aqi <= 50) return { label: 'Good', color: '#10b981', badgeBg: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300', glow: 'bg-emerald-400', summary: 'Air quality is satisfactory, and air pollution poses little or no risk. Enjoy your normal outdoor activities.' };
+      if (aqi <= 100) return { label: 'Moderate', color: '#f59e0b', badgeBg: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300', glow: 'bg-amber-400', summary: 'Air quality is acceptable. However, there may be a moderate health concern for a very small number of people unusually sensitive to air pollution.' };
+      if (aqi <= 150) return { label: 'Unhealthy (Sensitive)', color: '#f97316', badgeBg: 'bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300', glow: 'bg-orange-500', summary: 'Members of sensitive groups may experience health effects. The general public is less likely to be affected.' };
+      if (aqi <= 200) return { label: 'Unhealthy', color: '#ef4444', badgeBg: 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300', glow: 'bg-red-500', summary: 'Everyone may begin to experience health effects; members of sensitive groups may experience more serious health effects.' };
+      if (aqi <= 300) return { label: 'Very Unhealthy', color: '#9333ea', badgeBg: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300', glow: 'bg-purple-500', summary: 'Health alert: everyone may experience more serious health effects. Limit outdoor exposure and keep indoor air filtered.' };
+      return { label: 'Hazardous', color: '#881337', badgeBg: 'bg-rose-900/20 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200', glow: 'bg-rose-800', summary: 'Health warning of emergency conditions. The entire population is more likely to be affected. Stay indoors.' };
+    }
+
+    function getPollutantStatus(ratio) {
+      if (ratio <= 0.6) return { label: 'Safe', bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400' };
+      if (ratio <= 1.0) return { label: 'Moderate', bar: 'bg-amber-400', text: 'text-amber-600 dark:text-amber-400' };
+      if (ratio <= 2.0) return { label: 'Elevated', bar: 'bg-orange-500', text: 'text-orange-600 dark:text-orange-400' };
+      return { label: 'High', bar: 'bg-red-500', text: 'text-red-600 dark:text-red-400' };
+    }
+
+    function getAdvisoryForProfile(aqi, profileId) {
+      const isHigh = aqi > 150;
+      const isMod = aqi > 100 && aqi <= 150;
+      const isFair = aqi > 50 && aqi <= 100;
+
+      const base = {
+        general: {
+          outdoor: isHigh ? 'Reduce prolonged or heavy outdoor exertion. Move workouts indoors.' : isMod ? 'Generally fine, but take breaks during intense outdoor activity.' : 'Great time for walking, commuting, and outdoor plans.',
+          mask: isHigh ? 'Wear a well-fitting N95/KN95 mask outdoors.' : isMod ? 'Optional for long commutes in heavy traffic.' : 'No mask required for routine outdoor exposure.',
+          ventilation: isHigh ? 'Keep windows closed and use recirculation mode.' : isMod ? 'Limit opening windows facing busy roads.' : 'Open windows briefly during afternoon breeze to refresh indoor air.',
+          purifier: isHigh ? 'Run HEPA purifier on High / Turbo mode.' : isMod ? 'Keep purifier on Medium / Auto mode.' : 'Auto or Eco mode is sufficient.'
+        },
+        sensitive: {
+          outdoor: isHigh ? 'Avoid all non-essential outdoor exposure today.' : isMod ? 'Limit prolonged outdoor exertion and carry rescue inhaler.' : isFair ? 'Monitor symptoms; prefer low-traffic routes.' : 'Safe for normal outdoor routines.',
+          mask: isHigh ? 'Strictly wear an N95 mask when stepping outside.' : isMod ? 'Recommended N95/KF94 mask in crowded or dusty areas.' : 'Optional if sensitive to roadside dust.',
+          ventilation: isHigh ? 'Seal windows tightly and run indoor filtration.' : isMod ? 'Keep windows closed during morning/evening peaks.' : 'Ventilate briefly only during peak afternoon hours.',
+          purifier: isHigh ? 'Continuous High mode in bedroom & living room.' : isMod ? 'Run on Medium-High continuously.' : 'Keep on Auto mode with PM2.5 sensor active.'
+        },
+        children: {
+          outdoor: isHigh ? 'Keep play and school sports strictly indoors.' : isMod ? 'Reduce intense playground running; take frequent breaks.' : 'Safe for regular outdoor play and sports.',
+          mask: isHigh ? 'Child-sized KN95 mask required for school commute.' : isMod ? 'Consider a mask if waiting near busy roadways.' : 'Not required under current conditions.',
+          ventilation: isHigh ? 'Keep nursery and classroom windows closed.' : isMod ? 'Keep windows closed during rush hours.' : 'Cross-ventilate rooms during midday.',
+          purifier: isHigh ? 'Run HEPA purifier on High in bedrooms.' : isMod ? 'Keep purifier on Medium in sleeping areas.' : 'Auto / Sleep mode overnight.'
+        },
+        elderly: {
+          outdoor: isHigh ? 'Stay indoors; postpone morning/evening walks.' : isMod ? 'Short, gentle walks only during cleanest afternoon window.' : 'Comfortable for light walks and outdoor socializing.',
+          mask: isHigh ? 'Wear a snug N95 mask if medical errands require travel.' : isMod ? 'Recommended for walks near main roads.' : 'Not needed in low-pollution parks.',
+          ventilation: isHigh ? 'Keep doors and windows closed.' : isMod ? 'Avoid opening windows early in the morning.' : 'Allow fresh air in during warm afternoon hours.',
+          purifier: isHigh ? 'Run continuously on High / Turbo.' : isMod ? 'Maintain Medium speed in main living space.' : 'Low / Auto mode is recommended.'
+        },
+        athletes: {
+          outdoor: isHigh ? 'Cancel outdoor runs/cycling. Switch to indoor gym.' : isMod ? 'Lower workout intensity and shorten duration by 30%.' : isFair ? 'Optimal to train during the afternoon clean window.' : 'Ideal conditions for peak endurance training.',
+          mask: isHigh ? 'N95 mask for commuting (do not exercise in heavy mask).' : isMod ? 'Not recommended during intense cardio; shift indoors instead.' : 'No mask needed.',
+          ventilation: isHigh ? 'Train in a filtered, climate-controlled indoor space.' : isMod ? 'Use filtered AC if training indoors.' : 'Natural ventilation is great.',
+          purifier: isHigh ? 'Run purifier on High in home gym area.' : isMod ? 'Medium mode before and after recovery.' : 'Auto mode is sufficient.'
+        }
+      };
+
+      const data = base[profileId];
+      return [
+        { title: 'Outdoor Activity', desc: data.outdoor, icon: 'run', color: isHigh ? 'text-rose-500 bg-rose-50 dark:bg-rose-500/15' : isMod ? 'text-orange-500 bg-orange-50 dark:bg-orange-500/15' : 'text-emerald-600 bg-emerald-50 dark:bg-emerald-500/15' },
+        { title: 'Mask Usage', desc: data.mask, icon: 'mask', color: isHigh ? 'text-purple-600 bg-purple-50 dark:bg-purple-500/15' : isMod ? 'text-amber-600 bg-amber-50 dark:bg-amber-500/15' : 'text-sky-600 bg-sky-50 dark:bg-sky-500/15' },
+        { title: 'Ventilation / Windows', desc: data.ventilation, icon: 'window', color: 'text-teal-600 bg-teal-50 dark:bg-teal-500/15' },
+        { title: 'Air Purifier Setting', desc: data.purifier, icon: 'purifier', color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-500/15' }
+      ];
+    }
+
+    function getAdvisoryIcon(type) {
+      if (type === 'run') return `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 4a1 1 0 1 0 2 0 1 1 0 0 0-2 0M7 21l3-4 2 2 4-5m-9-4 3-2 4 3 3-1"/></svg>`;
+      if (type === 'mask') return `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 10c0-1.1.9-2 2-2h12a2 2 0 0 1 2 2v2a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-2Z"/><path stroke-linecap="round" d="M4 10H2m20 0h-2"/></svg>`;
+      if (type === 'window') return `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></svg>`;
+      return `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m-6-6 6 6 6-6M5 9h14"/></svg>`;
+    }
+
+    // =========================================================================
+    // 3. RENDER FUNCTIONS
+    // =========================================================================
+    function renderCityDropdown(filter = '') {
+      const listEl = document.getElementById('city-list');
+      const filtered = CITIES_DATA.filter(c =>
+        c.name.toLowerCase().includes(filter.toLowerCase()) ||
+        c.region.toLowerCase().includes(filter.toLowerCase())
+      );
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<li class="px-3 py-3 text-xs text-center text-slate-400">No matching cities found.</li>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(c => {
+        const cat = getAQICategory(c.aqi);
+        const active = c.id === currentCity.id;
+        return `
+          <li>
+            <button
+              type="button"
+              onclick="selectCity('${c.id}')"
+              class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors ${active ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-200' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'}"
+            >
+              <div>
+                <div class="text-sm font-semibold">${c.name}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${c.region}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-lg text-xs font-bold ${cat.badgeBg}">${c.aqi}</span>
+            </button>
+          </li>
+        `;
+      }).join('');
+    }
+
+    function renderQuickChips() {
+      const el = document.getElementById('quick-city-chips');
+      el.innerHTML = CITIES_DATA.map(c => {
+        const active = c.id === currentCity.id;
+        return `
+          <button
+            type="button"
+            onclick="selectCity('${c.id}')"
+            class="px-3 py-1 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
+              active
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+            }"
+          >
+            ${c.name.split(' / ')[0]}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderHero() {
+      const cat = getAQICategory(currentCity.aqi);
+      const maxArc = 433.54; // 270deg of r=92 circumference
+      const clampedAqi = Math.min(Math.max(currentCity.aqi, 0), 500);
+      const offset = maxArc - (clampedAqi / 500) * maxArc;
+
+      document.getElementById('selected-city-label').textContent = currentCity.shortLabel;
+      document.getElementById('hero-city-name').textContent = currentCity.name;
+      document.getElementById('hero-country-tag').textContent = currentCity.region;
+      document.getElementById('hero-aqi-value').textContent = currentCity.aqi;
+      document.getElementById('hero-dominant-pollutant').textContent = currentCity.dominant;
+      document.getElementById('hero-status-summary').textContent = cat.summary;
+
+      const badge = document.getElementById('hero-aqi-badge');
+      badge.textContent = cat.label;
+      badge.className = `mt-1 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${cat.badgeBg}`;
+
+      const trendBadge = document.getElementById('hero-trend-badge');
+      trendBadge.textContent = currentCity.trend;
+      trendBadge.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
+        currentCity.trendPositive
+          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+          : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+      }`;
+
+      const arc = document.getElementById('aqi-gauge-arc');
+      arc.style.stroke = cat.color;
+      arc.style.strokeDashoffset = offset;
+
+      const glow = document.getElementById('ambient-glow');
+      glow.className = `absolute -top-32 -right-32 w-96 h-96 rounded-full opacity-20 dark:opacity-15 blur-3xl transition-colors duration-700 ${cat.glow}`;
+
+      document.getElementById('weather-temp').textContent = `${currentCity.weather.temp}°C`;
+      document.getElementById('weather-humidity').textContent = `${currentCity.weather.humidity}%`;
+      document.getElementById('weather-wind').textContent = `${currentCity.weather.wind} km/h`;
+      document.getElementById('weather-pressure').textContent = `${currentCity.weather.pressure} hPa`;
+    }
+
+    function renderPollutants() {
+      const grid = document.getElementById('pollutant-grid');
+      grid.innerHTML = Object.keys(POLLUTANT_META).map(key => {
+        const meta = POLLUTANT_META[key];
+        const value = currentCity.pollutants[key];
+        const ratio = value / meta.whoLimit;
+        const pct = Math.min(Math.round(ratio * 100), 100);
+        const status = getPollutantStatus(ratio);
+
+        return `
+          <div
+            onclick="togglePollutantCard('${key}')"
+            class="cursor-pointer group glass-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-400/60 dark:hover:border-emerald-500/50 rounded-2xl p-5 shadow-soft dark:shadow-soft-dark transition-all duration-200"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-base font-extrabold text-slate-900 dark:text-white">${meta.label}</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 ${status.text}">${status.label}</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${meta.fullName}</p>
+              </div>
+              <div class="text-right">
+                <div class="text-xl font-bold text-slate-900 dark:text-white leading-none">${value}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">${meta.unit}</div>
+              </div>
+            </div>
+
+            <!-- WHO Limit Progress Bar -->
+            <div class="mt-4">
+              <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
+                <span>WHO safe limit: <strong>${meta.whoLimit} ${meta.unit}</strong></span>
+                <span class="font-semibold">${Math.round(ratio * 100)}%</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full ${status.bar} transition-all duration-700" style="width: ${pct}%"></div>
+              </div>
+            </div>
+
+            <!-- Click-to-expand Details -->
+            <div class="mt-3 flex items-center justify-between text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span>Sources &amp; health impact</span>
+              <svg id="chevron-${key}" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+            <div id="expand-${key}" class="expand-content">
+              <div class="expand-inner">
+                <div class="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p><strong class="text-slate-800 dark:text-slate-100">Main Sources:</strong> ${meta.source}</p>
+                  <p><strong class="text-slate-800 dark:text-slate-100">Health Risk:</strong> ${meta.health}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function togglePollutantCard(key) {
+      const content = document.getElementById(`expand-${key}`);
+      const chevron = document.getElementById(`chevron-${key}`);
+      content.classList.toggle('open');
+      chevron.classList.toggle('rotate-180');
+    }
+
+    function renderForecastChart() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.25)';
+      const tickColor = isDark ? '#94a3b8' : '#64748b';
+
+      const labels = currentForecastMode === 'hourly'
+        ? ['Now', '+2h', '+4h', '+6h', '+8h', '+10h', '+12h', '+14h', '+16h', '+18h', '+20h', '+22h']
+        : ['Today', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+      const data = currentForecastMode === 'hourly' ? currentCity.hourly : currentCity.daily;
+
+      const upper = data.map((v, i) => Math.round(v + 8 + i * 1.4));
+      const lower = data.map((v, i) => Math.max(10, Math.round(v - 8 - i * 1.2)));
+
+      const cat = getAQICategory(currentCity.aqi);
+
+      document.getElementById('best-time-text').textContent = currentCity.bestWindow;
+      document.getElementById('forecast-insight').lastChild.textContent = ` ${currentCity.insight}`;
+
+      if (forecastChartInstance) {
+        forecastChartInstance.destroy();
+      }
+
+      const ctx = document.getElementById('forecastChart').getContext('2d');
+      forecastChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Upper Confidence',
+              data: upper,
+              borderColor: 'transparent',
+              pointRadius: 0,
+              fill: false,
+              tension: 0.4
+            },
+            {
+              label: 'Confidence Band',
+              data: lower,
+              borderColor: 'transparent',
+              backgroundColor: `${cat.color}22`,
+              pointRadius: 0,
+              fill: '-1',
+              tension: 0.4
+            },
+            {
+              label: 'Predicted AQI',
+              data,
+              borderColor: cat.color,
+              backgroundColor: cat.color,
+              borderWidth: 3,
+              pointRadius: 4,
+              pointHoverRadius: 6,
+              pointBackgroundColor: isDark ? '#0f172a' : '#ffffff',
+              pointBorderWidth: 2.5,
+              tension: 0.4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isDark ? '#1e293b' : '#0f172a',
+              titleFont: { family: 'Inter', weight: '600' },
+              bodyFont: { family: 'Inter' },
+              padding: 10,
+              cornerRadius: 10,
+              filter: item => item.datasetIndex === 2,
+              callbacks: {
+                label: ctx => ` Predicted AQI: ${ctx.parsed.y} (${getAQICategory(ctx.parsed.y).label})`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: tickColor, font: { family: 'Inter', size: 11 } }
+            },
+            y: {
+              grid: { color: gridColor },
+              ticks: { color: tickColor, font: { family: 'Inter', size: 11 } },
+              beginAtZero: true
+            }
+          }
+        }
+      });
+    }
+
+    function renderSourcesChart() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const labels = Object.keys(currentCity.sources);
+      const values = Object.values(currentCity.sources);
+      const palette = ['#0ea5e9', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b'];
+
+      if (sourcesChartInstance) {
+        sourcesChartInstance.destroy();
+      }
+
+      const ctx = document.getElementById('sourcesChart').getContext('2d');
+      sourcesChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: palette,
+            borderWidth: 3,
+            borderColor: isDark ? '#0f172a' : '#ffffff',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isDark ? '#1e293b' : '#0f172a',
+              padding: 10,
+              cornerRadius: 10,
+              callbacks: {
+                label: ctx => ` ${ctx.label}: ${ctx.parsed}%`
+              }
+            }
+          }
+        }
+      });
+
+      // Custom Breakdown Legend
+      const legend = document.getElementById('sources-legend');
+      legend.innerHTML = labels.map((label, idx) => `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${palette[idx]}"></span>
+              ${label}
+            </span>
+            <span class="font-bold text-slate-900 dark:text-white">${values[idx]}%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700" style="width:${values[idx]}%; background:${palette[idx]}"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderProfileTabs() {
+      const el = document.getElementById('profile-tabs');
+      el.innerHTML = PROFILES.map(p => {
+        const active = p.id === currentProfile;
+        return `
+          <button
+            type="button"
+            onclick="selectProfile('${p.id}')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+              active
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+            }"
+          >
+            ${p.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderAdvisories() {
+      const cards = getAdvisoryForProfile(currentCity.aqi, currentProfile);
+      const container = document.getElementById('advisory-cards');
+      container.innerHTML = cards.map(c => `
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex flex-col gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${c.color}">
+              ${getAdvisoryIcon(c.icon)}
+            </div>
+            <h4 class="font-bold text-sm text-slate-900 dark:text-white">${c.title}</h4>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${c.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    function renderAll() {
+      renderQuickChips();
+      renderHero();
+      renderPollutants();
+      renderForecastChart();
+      renderSourcesChart();
+      renderProfileTabs();
+      renderAdvisories();
+      renderCityDropdown(document.getElementById('city-search-input').value || '');
+    }
+
+    // =========================================================================
+    // 4. INTERACTION HANDLERS
+    // =========================================================================
+    function selectCity(cityId) {
+      const found = CITIES_DATA.find(c => c.id === cityId);
+      if (!found) return;
+      currentCity = found;
+      closeDropdown();
+      renderAll();
+    }
+
+    function selectProfile(profileId) {
+      currentProfile = profileId;
+      renderProfileTabs();
+      renderAdvisories();
+    }
+
+    const dropdownBtn = document.getElementById('city-dropdown-btn');
+    const dropdownMenu = document.getElementById('city-dropdown-menu');
+    const dropdownChevron = document.getElementById('dropdown-chevron');
+    const searchInput = document.getElementById('city-search-input');
+
+    function closeDropdown() {
+      dropdownMenu.classList.add('hidden');
+      dropdownChevron.classList.remove('rotate-180');
+      dropdownBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    dropdownBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = dropdownMenu.classList.contains('hidden');
+      if (isHidden) {
+        dropdownMenu.classList.remove('hidden');
+        dropdownChevron.classList.add('rotate-180');
+        dropdownBtn.setAttribute('aria-expanded', 'true');
+        searchInput.focus();
+      } else {
+        closeDropdown();
+      }
+    });
+
+    searchInput.addEventListener('input', (e) => {
+      renderCityDropdown(e.target.value);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!document.getElementById('city-dropdown-wrapper').contains(e.target)) {
+        closeDropdown();
+      }
+    });
+
+    // Forecast Tabs
+    const tabHourly = document.getElementById('tab-hourly');
+    const tabDaily = document.getElementById('tab-daily');
+
+    function setForecastTab(mode) {
+      currentForecastMode = mode;
+      if (mode === 'hourly') {
+        tabHourly.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm';
+        tabDaily.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200';
+      } else {
+        tabDaily.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm';
+        tabHourly.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200';
+      }
+      renderForecastChart();
+    }
+
+    tabHourly.addEventListener('click', () => setForecastTab('hourly'));
+    tabDaily.addEventListener('click', () => setForecastTab('daily'));
+
+    // Refresh Simulation Button
+    document.getElementById('refresh-btn').addEventListener('click', () => {
+      const icon = document.getElementById('refresh-icon');
+      icon.classList.add('animate-spin');
+      // Subtle realistic telemetry jitter
+      const delta = Math.floor(Math.random() * 7) - 3;
+      currentCity.aqi = Math.max(15, Math.min(480, currentCity.aqi + delta));
+      const now = new Date();
+      document.getElementById('last-updated-text').textContent = `Updated ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      setTimeout(() => {
+        icon.classList.remove('animate-spin');
+        renderAll();
+      }, 450);
+    });
+
+    // Dark / Light Mode Toggle
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      renderForecastChart();
+      renderSourcesChart();
+    });
+
+    // Initial Boot
+    renderAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "AirAware",
+  "description": "Indian air quality monitor, pollutant explorer, tailored health guidance, and interactive 24-hour PM2.5 forecast teaching model.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

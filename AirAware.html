@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AirAware</title>
+<meta name="claude:search" content="AirAware is a web app that explains air quality. Pick an Indian city to see its air quality index, a pollutant breakdown, health advice for your profile, and a 24-hour forecast you can adjust with wind, rain and traffic. Similar to an AQI dashboard or pollution tracker. Uses a sample snapshot, not live data.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+:root{--bg:#eef2f4;--surface:#fff;--fg:#14232b;--mute:#5b6b73;--line:#d3dde2;--accent:#0b5d73;
+--c0:#2e9e5b;--c1:#7fb02f;--c2:#d9a514;--c3:#e07b22;--c4:#d4483b;--c5:#8e2a5c;--cat:var(--c0);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a20;--surface:#17252d;--fg:#e6eef1;--mute:#93a6af;--line:#2a3c46;--accent:#5cc3dc;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1a20;--surface:#17252d;--fg:#e6eef1;--mute:#93a6af;--line:#2a3c46;--accent:#5cc3dc;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 18px 48px}
+h1,h2,h3{margin:0;line-height:1.15}h2{font-size:1.35rem;margin-bottom:4px}
+p{margin:.3em 0}.mute{color:var(--mute);font-size:.92rem}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.brand{font-weight:800;font-size:1.3rem}
+select,button{font:inherit;color:var(--fg)}
+select{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hero{background:color-mix(in srgb,var(--cat) 24%,var(--bg));border:1px solid color-mix(in srgb,var(--cat) 50%,var(--line));border-radius:22px;overflow:hidden;transition:background .5s}
+.hero-in{padding:26px 26px 8px;display:grid;grid-template-columns:auto 1fr;gap:6px 28px;align-items:end}
+.num{font-size:clamp(5rem,20vw,9rem);font-weight:800;line-height:.9;letter-spacing:-.04em}
+.cat{font-size:1.6rem;font-weight:800;color:var(--fg)}
+.sky{display:block;width:100%;height:auto;margin-top:10px}
+.sky .b{fill:var(--fg);opacity:.85}.sky .h{fill:var(--cat)}
+section{margin-top:34px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.pol{display:grid;gap:8px;margin-top:12px}
+.pol details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.pol summary{cursor:pointer;display:grid;grid-template-columns:70px 1fr 78px;gap:10px;align-items:center;list-style:none}
+.pol summary::-webkit-details-marker{display:none}
+.track{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.fill{height:100%;border-radius:6px}
+.pol .val{text-align:right;font-variant-numeric:tabular-nums;font-size:.9rem}
+.pol .info{margin:10px 0 2px;font-size:.93rem;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.advice{border-left:6px solid var(--cat);padding:4px 0 4px 16px}
+.advice ul{margin:8px 0 0;padding-left:20px}.advice li{margin:4px 0}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:12px 0}
+.ctrl label{display:block;font-size:.92rem}.ctrl input[type=range]{width:100%;accent-color:var(--accent)}
+.ctrl b{font-variant-numeric:tabular-nums}
+.chart{width:100%;overflow-x:auto}.chart svg{min-width:560px;width:100%;height:auto;display:block}
+.chart text{fill:var(--mute);font-size:10px;font-family:inherit}
+.best{margin-top:10px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.82rem;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+footer{margin-top:36px;font-size:.85rem;color:var(--mute)}
+@media(max-width:560px){.hero-in{grid-template-columns:1fr}.pol summary{grid-template-columns:56px 1fr 66px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <div class="brand">AirAware</div>
+  <label class="mute">City <select id="city" aria-label="Choose a city"></select></label>
+</header>
+
+<div class="hero" id="hero">
+  <div class="hero-in">
+    <div class="num" id="aqi">–</div>
+    <div>
+      <div class="cat" id="catname"></div>
+      <p id="dom"></p>
+      <p class="mute" id="wx"></p>
+    </div>
+  </div>
+  <svg class="sky" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="City skyline that fades as air quality worsens">
+    <g class="b"><rect x="10" y="50" width="40" height="60"/><rect x="58" y="30" width="30" height="80"/><rect x="96" y="62" width="44" height="48"/><rect x="148" y="18" width="34" height="92"/><rect x="190" y="44" width="50" height="66"/><rect x="248" y="68" width="36" height="42"/><rect x="292" y="26" width="30" height="84"/><rect x="330" y="52" width="48" height="58"/><rect x="386" y="36" width="34" height="74"/><rect x="428" y="64" width="44" height="46"/><rect x="480" y="22" width="32" height="88"/><rect x="520" y="48" width="40" height="62"/><rect x="566" y="70" width="34" height="40"/></g>
+    <rect class="h" id="haze" x="0" y="0" width="600" height="110" opacity="0"/>
+  </svg>
+</div>
+
+<section>
+  <h2>What’s in the air</h2>
+  <p class="mute">Each bar shows how close a pollutant is to unhealthy levels. Open one to see where it comes from and what it does to you.</p>
+  <div class="pol" id="pol"></div>
+</section>
+
+<section>
+  <h2>What this means for you</h2>
+  <div class="chips" id="profiles" role="group" aria-label="Choose who you are"></div>
+  <div class="card advice" id="advice" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>Next 24 hours</h2>
+  <p class="mute">Move the sliders to see how weather and traffic change PM2.5. This is a simple model built for learning, not an official forecast.</p>
+  <div class="card">
+    <div class="ctrl">
+      <label>Wind: <b id="wv"></b> km/h<input id="wind" type="range" min="0" max="25" value="8"></label>
+      <label>Rain: <b id="rv"></b><input id="rain" type="range" min="0" max="2" step="1" value="0"></label>
+      <label>Traffic and burning: <b id="tv"></b><input id="traf" type="range" min="0" max="2" step="1" value="1"></label>
+    </div>
+    <div class="chart"><svg id="fc" viewBox="0 0 600 190" role="img" aria-label="Hourly PM2.5 forecast"></svg></div>
+    <div class="legend" id="legend"></div>
+    <p class="best" id="best"></p>
+  </div>
+</section>
+
+<section>
+  <h2>How the index works</h2>
+  <p>The Air Quality Index turns pollutant concentrations into one number from 0 to 500. Each pollutant gets its own sub-index and the highest one becomes the headline AQI, so a single bad pollutant is enough to lower the whole score. AirAware uses India’s national AQI bands.</p>
+</section>
+
+<footer>The readings above are a sample snapshot for demonstration, since this page cannot pull live sensor data. For real decisions, check CPCB or your city’s monitoring stations.</footer>
+</main>
+
+<script>
+const CATS=[
+ {n:"Good",c:"var(--c0)"},{n:"Satisfactory",c:"var(--c1)"},{n:"Moderate",c:"var(--c2)"},
+ {n:"Poor",c:"var(--c3)"},{n:"Very poor",c:"var(--c4)"},{n:"Severe",c:"var(--c5)"}];
+const IL=[0,51,101,201,301,401],IH=[50,100,200,300,400,500];
+const BP={pm25:[0,30,60,90,120,250,380],pm10:[0,50,100,250,350,430,600],no2:[0,40,80,180,280,400,600],so2:[0,40,80,380,800,1600,2400],o3:[0,50,100,168,208,748,1000],co:[0,1,2,10,17,34,50]};
+const POL={
+ pm25:{l:"PM2.5",u:"µg/m³",src:"Vehicle exhaust, burning of crops and waste, construction dust, and industry.",hl:"Fine enough to enter the bloodstream. Linked to asthma, heart disease and lung damage."},
+ pm10:{l:"PM10",u:"µg/m³",src:"Road and construction dust, quarrying, and smoke.",hl:"Irritates the nose, throat and eyes, and can worsen asthma."},
+ no2:{l:"NO₂",u:"µg/m³",src:"Diesel and petrol engines, power plants and generators.",hl:"Inflames the airways and makes children more prone to chest infections."},
+ so2:{l:"SO₂",u:"µg/m³",src:"Burning coal and oil in power plants and factories.",hl:"Triggers wheezing and breathlessness, especially in people with asthma."},
+ o3:{l:"Ozone",u:"µg/m³",src:"Formed in sunlight when traffic and industrial fumes react. Highest in the afternoon.",hl:"Causes chest tightness and coughing during exercise outdoors."},
+ co:{l:"CO",u:"mg/m³",src:"Incomplete burning in vehicles, cooking fires and stoves.",hl:"Reduces how much oxygen your blood carries. Dangerous in closed spaces."}};
+const CITIES={
+ Lonavla:{pm25:28,pm10:55,no2:14,so2:6,o3:38,co:.4,t:26,h:78,w:9},
+ Pune:{pm25:62,pm10:118,no2:38,so2:12,o3:52,co:.9,t:29,h:55,w:7},
+ Mumbai:{pm25:74,pm10:140,no2:46,so2:16,o3:58,co:1.1,t:31,h:68,w:10},
+ Bengaluru:{pm25:38,pm10:78,no2:32,so2:8,o3:44,co:.7,t:27,h:60,w:11},
+ Chennai:{pm25:46,pm10:92,no2:28,so2:10,o3:50,co:.8,t:32,h:72,w:12},
+ Delhi:{pm25:212,pm10:380,no2:92,so2:24,o3:64,co:2.4,t:18,h:48,w:4}};
+const ADV=[
+ ["Air is clean. Enjoy outdoor activity as usual.","Open windows to freshen your home."],
+ ["Air is acceptable. Most people are fine outdoors.","Unusually sensitive people may notice mild irritation on long outdoor efforts."],
+ ["Breathing may be uncomfortable for sensitive people.","Shorten long or intense outdoor exercise.","Keep any reliever inhaler or medicines within reach."],
+ ["Many people will feel irritation. Cut back on heavy outdoor exercise.","Choose parks away from busy roads, or exercise indoors.","Wear a fitted N95 or FFP2 mask if you must be outside for long."],
+ ["Avoid outdoor exercise. Stay indoors with windows closed.","Run an air purifier if you have one.","Wear a fitted N95 or FFP2 mask outside. Cloth and surgical masks do not stop fine particles."],
+ ["Health emergency conditions. Stay indoors, even for short errands if you can.","Seal gaps, run a purifier, and avoid cooking with smoke.","Contact a doctor early if you have chest pain, wheeze or severe cough."]];
+const PROF=[["Healthy adult",0],["Child",1],["Older adult",1],["Asthma, heart or lung condition",2],["Runner or outdoor worker",1]];
+
+function sub(k,c){const b=BP[k];let i=0;while(i<5&&c>b[i+1])i++;
+ const v=IL[i]+(Math.min(c,b[6])-b[i])/(b[i+1]-b[i])*(IH[i]-IL[i]);return Math.round(v)}
+function band(a){return a<=50?0:a<=100?1:a<=200?2:a<=300?3:a<=400?4:5}
+const $=id=>document.getElementById(id);
+let city="Lonavla",prof=0;
+
+const sel=$("city");Object.keys(CITIES).forEach(c=>sel.add(new Option(c,c)));
+sel.onchange=()=>{city=sel.value;render()};
+
+function render(){
+ const d=CITIES[city],subs={};Object.keys(BP).forEach(k=>subs[k]=sub(k,d[k]));
+ const dom=Object.keys(subs).reduce((a,b)=>subs[a]>=subs[b]?a:b),a=subs[dom],ci=band(a);
+ const root=document.documentElement;root.style.setProperty("--cat",CATS[ci].c);
+ $("aqi").textContent=a;$("catname").textContent=CATS[ci].n;
+ $("dom").textContent="Main pollutant: "+POL[dom].l;
+ $("wx").textContent=d.t+"°C, humidity "+d.h+"%, wind "+d.w+" km/h";
+ $("haze").setAttribute("opacity",(Math.min(a,400)/400*.75).toFixed(2));
+ $("pol").innerHTML=Object.keys(POL).map(k=>{const s=subs[k],p=POL[k],c=band(s);
+  return `<details><summary><b>${p.l}</b><span class="track"><span class="fill" style="display:block;width:${Math.min(100,s/5)}%;background:${CATS[c].c}"></span></span><span class="val">${d[k]} ${p.u}</span></summary>
+  <div class="info"><p><b>Comes from:</b> ${p.src}</p><p><b>Why it matters:</b> ${p.hl}</p></div></details>`}).join("");
+ advice();forecast();
+}
+function advice(){
+ const a=+$("aqi").textContent,ci=Math.min(5,band(a)+PROF[prof][1]);
+ const [h,...rest]=ADV[ci];
+ const shifted=PROF[prof][1]>0?` <span class="mute">Advice is stricter for this group.</span>`:"";
+ $("advice").innerHTML=`<h3>${PROF[prof][0]}: ${h}</h3>${shifted}<ul>${rest.map(x=>`<li>${x}</li>`).join("")}</ul>`;
+}
+$("profiles").innerHTML=PROF.map((p,i)=>`<button class="chip" aria-pressed="${i==0}" data-i="${i}">${p[0]}</button>`).join("");
+$("profiles").onclick=e=>{const b=e.target.closest("button");if(!b)return;prof=+b.dataset.i;
+ document.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));advice()};
+
+const DI=[1.05,1.08,1.1,1.1,1.05,1,1.05,1.15,1.25,1.2,1.05,.92,.82,.75,.72,.75,.85,1,1.2,1.3,1.3,1.22,1.15,1.1];
+const RN=["None","Light","Heavy"],TN=["Low","Normal","High"];
+function forecast(){
+ const w=+$("wind").value,r=+$("rain").value,t=+$("traf").value;
+ $("wv").textContent=w;$("rv").textContent=RN[r];$("tv").textContent=TN[t];
+ const base=CITIES[city].pm25,wf=Math.max(.4,1-.025*(w-CITIES[city].w)),rf=1-.22*r,tf=[.85,1,1.2][t];
+ const now=new Date().getHours(),vals=[];
+ for(let i=0;i<24;i++){const h=(now+i)%24;vals.push({h,v:Math.round(base*DI[h]*wf*rf*tf)})}
+ const max=Math.max(...vals.map(x=>x.v),60),bw=600/24;
+ let s="";
+ vals.forEach((x,i)=>{const c=band(sub("pm25",x.v)),hh=x.v/max*140;
+  s+=`<rect x="${i*bw+2}" y="${160-hh}" width="${bw-4}" height="${hh}" rx="3" fill="${CATS[c].c}"><title>${String(x.h).padStart(2,"0")}:00, PM2.5 ${x.v} µg/m³, ${CATS[c].n}</title></rect>`;
+  if(i%3==0)s+=`<text x="${i*bw+bw/2}" y="178" text-anchor="middle">${String(x.h).padStart(2,"0")}:00</text>`});
+ s+=`<text x="2" y="12">Peak ${Math.max(...vals.map(x=>x.v))} µg/m³</text>`;
+ $("fc").innerHTML=s;
+ $("legend").innerHTML=CATS.map(c=>`<span><i style="background:${c.c}"></i>${c.n}</span>`).join("");
+ let bi=0,bs=1e9;for(let i=0;i<23;i++){const m=vals[i].v+vals[i+1].v;if(m<bs){bs=m;bi=i}}
+ const f=h=>String(h).padStart(2,"0")+":00";
+ $("best").textContent=`Best time to be outside: ${f(vals[bi].h)} to ${f((vals[bi].h+2)%24)}, when PM2.5 is lowest.`;
+}
+["wind","rain","traf"].forEach(id=>$(id).oninput=forecast);
+render();
+</script>
+</body>
+</html>
